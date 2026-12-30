@@ -1,26 +1,33 @@
 # Playground
 
-Small interface experiments. Each one is a folder with its own `index.html`, served at `playground.krutikraut.com/<folder>`. There is no build step.
+Where I put experiments: interface ideas, animations, 3D, and things I made to see if they would work. Some are polished, some are rough.
 
-| Experiment | Path |
+Live at [playground.krutikraut.com](https://playground.krutikraut.com)
+
+## Experiments
+
+| Experiment | What it is |
 | --- | --- |
-| Butterfly loading | `/butterfly-loading` |
+| [Butterfly loading](https://playground.krutikraut.com/butterfly-loading) ([code](butterfly-loading)) | A loading screen that goes from caterpillar to chrysalis to butterfly |
 
-## Butterfly loading
+## How it works
 
-A loading screen that follows a monarch from caterpillar to chrysalis to butterfly. Built with three.js, loaded from a CDN. All shapes and textures are generated in code.
+Each experiment is a folder with its own `index.html`, and the folder name is its URL. They don't share code, so one can't break another. There is no build step, and every push to `main` goes live.
 
-- `setProgress(0-100)` drives it from real loading progress and stops the automatic loop.
-- `/butterfly-loading?clean` hides the replay button and slider, for recording.
-
-Idea inspired by [@rohangotwal](https://x.com/rohangotwal)'s caterpillar loading UI.
-
-## Run locally
+To run it locally:
 
 ```bash
 npx serve .
 ```
 
-## Add an experiment
+## Adding an experiment
 
-Create a folder with an `index.html`, then add it to the list in the root `index.html`.
+1. Create a folder, such as `my-experiment`, with an `index.html` inside.
+2. Add it to the list in the root `index.html`.
+3. Add a row to the table above.
+
+If an experiment needs explaining, give its folder a `README.md`.
+
+---
+
+Made by [Krutik Raut](https://krutikraut.com) · [@krutikkkkkkkkk](https://x.com/krutikkkkkkkkk)
