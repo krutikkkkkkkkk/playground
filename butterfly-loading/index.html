@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Butterfly Loading</title>
+<meta name="description" content="A loading screen that follows a monarch from caterpillar to chrysalis to butterfly.">
+<meta name="claude:search" content="A realistic 3D loading animation of a monarch life cycle. A striped caterpillar eats along a leaf that acts as the progress bar, hangs, sheds into a jade chrysalis with gold dots, and emerges as an orange monarch butterfly at 100 percent. Drag the slider to scrub or replay it.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@500;700&display=swap">
+<style>
+:root{--bg:#e2d3bd;--ink:#2b211a}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:radial-gradient(circle at 40% 35%,#f4e9d8,var(--bg) 70%);color:var(--ink);font:700 18px/1.2 Onest,system-ui,sans-serif}
+#dapple{left:-6%;top:-6%;width:112%;height:112%;opacity:.5;animation:sway 9s ease-in-out infinite alternate}
+@keyframes sway{to{transform:translate(1.6%,1.1%) rotate(.8deg)}}
+@media (prefers-reduced-motion:reduce){#dapple{animation:none}}
+canvas{position:fixed;inset:0;display:block}
+.t{position:fixed;z-index:1;font-size:clamp(17px,3vw,34px);letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+#pct{transform:translateX(-100%)}
+.ctl{position:fixed;z-index:1;left:50%;bottom:22px;transform:translateX(-50%);display:flex;gap:14px;align-items:center;width:min(340px,86vw)}
+input{flex:1;min-width:0;accent-color:#d9731f}
+button{font:inherit;font-size:14px;border:0;border-radius:99px;padding:10px 18px;background:var(--ink);color:#fbeee2;cursor:pointer}
+.clean .ctl{display:none}
+button:focus-visible,input:focus-visible{outline:2px solid #d9731f;outline-offset:3px}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="dapple" aria-hidden="true"></canvas>
+<div class="t" id="label" style="left:8%;top:68%">Loading</div>
+<div class="t" id="pct" style="left:92%;top:68%">0%</div>
+<div class="ctl"><button id="play">Replay</button><input id="range" type="range" min="0" max="100" step="0.1" value="0" aria-label="Loading progress"></div>
+<script type="module">
+import * as THREE from 'three';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+if(new URLSearchParams(location.search).has('clean'))document.documentElement.classList.add('clean'); // ?clean hides the controls
+const $=id=>document.getElementById(id),{PI,sin,cos,abs,min,max,pow,floor}=Math;
+const clamp=x=>max(0,min(1,x)),mix=(a,b,k)=>a+(b-a)*k;
+const span=(p,a,b)=>{const x=clamp((p-a)/(b-a));return x*x*(3-2*x)};
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const hash=(x,y)=>{const n=sin(x*127.1+y*311.7)*43758.5453;return n-floor(n)};
+const noise=(x,y)=>{const i=floor(x),j=floor(y),f=x-i,g=y-j,a=f*f*(3-2*f),b=g*g*(3-2*g);return mix(mix(hash(i,j),hash(i+1,j),a),mix(hash(i,j+1),hash(i+1,j+1),a),b)};
+const fbm=(x,y)=>noise(x,y)*.55+noise(x*2.1,y*2.1)*.3+noise(x*4.3,y*4.3)*.15;
+
+/* ---------- soft foliage shadow falling on the wall ---------- */
+{const c=$('dapple');c.width=800;c.height=500;const g=c.getContext('2d');g.filter='blur(16px)';g.fillStyle='rgba(96,72,48,.34)';
+ for(let i=0;i<46;i++){const t=rnd(),left=i%2,x=left?rnd()*260:540+rnd()*280,y=left?rnd()*170:300+rnd()*220;g.save();g.translate(x,y);g.rotate(rnd()*3);g.beginPath();g.ellipse(0,0,20+t*50,7+t*13,0,0,7);g.fill();g.restore()}}
+
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+$('dapple').after(renderer.domElement);
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(26,1,.1,100);
+scene.environment=new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(),.04).texture;
+scene.environmentIntensity=.5;
+const sun=new THREE.DirectionalLight('#ffe9c8',3.6);
+sun.position.set(-4.5,6.5,7);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-7,right:7,top:5,bottom:-5,near:1,far:22});
+sun.shadow.radius=6;sun.shadow.bias=-.0006;sun.shadow.normalBias=.025;scene.add(sun);
+const rim=new THREE.DirectionalLight('#cfe4ff',1.1);rim.position.set(6,2,-3);scene.add(rim);
+const wall=new THREE.Mesh(new THREE.PlaneGeometry(60,40),new THREE.ShadowMaterial({color:'#4a2f1c',opacity:.36}));
+wall.position.z=-.6;wall.receiveShadow=true;scene.add(wall);
+
+const mat=(color,o={})=>new THREE.MeshPhysicalMaterial({color,roughness:.5,...o});
+const mesh=(geo,m,parent,x=0,y=0,z=0)=>{const o=new THREE.Mesh(geo,m);o.castShadow=o.receiveShadow=true;o.position.set(x,y,z);parent.add(o);return o};
+const canvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return [c,c.getContext('2d')]};
+const tex=(c,color=true)=>{const t=new THREE.CanvasTexture(c);if(color)t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t};
+const paint=(w,h,f)=>{const [c,g]=canvas(w,h),d=g.createImageData(w,h);let k=0;for(let y=0;y<h;y++)for(let x=0;x<w;x++){const q=f(x/w,y/h);d.data[k++]=q[0];d.data[k++]=q[1];d.data[k++]=q[2];d.data[k++]=255}g.putImageData(d,0,0);return [c,g]};
+const ball=new THREE.SphereGeometry(1,40,28);
+const black=mat('#15110f',{roughness:.42,clearcoat:.4,clearcoatRoughness:.4}),gloss=mat('#050404',{roughness:.08,clearcoat:1});
+
+/* ---------- leaf = progress bar ---------- */
+const X0=-4,X1=4,NU=170,NV=36;
+const half=x=>{const s=clamp((x-X0)/(X1-X0));return 1.12*pow(sin(PI*pow(s,.82)),.8)};
+const bend=x=>.1*sin((x+1)*.55);
+const [lc,lg]=paint(2048,512,(u,v)=>{const n=fbm(u*26,v*9),f=noise(u*420,v*110),e=abs(v-.5)*2,k=.72+n*.42+f*.1-e*.06,y=pow(noise(u*7+9,v*3),3)*.5;return[(74+y*95)*k,(116+y*40)*k,(34+y*8)*k]});
+const [bc,bg]=paint(2048,512,(u,v)=>{const q=120+fbm(u*60,v*20)*50+noise(u*420,v*110)*22;return[q,q,q]});
+function vein(pts,w,col,b){for(const [g,c,k] of[[lg,col,1],[bg,b,1.7]]){g.strokeStyle=c;g.lineWidth=w*k;g.lineCap='round';g.beginPath();g.moveTo(...pts[0]);pts.length>3?g.bezierCurveTo(...pts[1],...pts[2],...pts[3]):g.quadraticCurveTo(...pts[1],...pts[2]);g.stroke()}}
+for(let i=-1;i<20;i++)for(const s of[-1,1]){
+  const x=i*102+(s>0?30:0)+rnd()*16,r=130+rnd()*30;
+  for(let j=1;j<13;j++){const t=j/13,ax=x+r*t*t*1.1,ay=256+s*250*t;vein([[ax,ay],[ax+45+rnd()*20,ay+s*(rnd()*26-20)],[ax+100+rnd()*8,ay+s*(rnd()*22-6)]],1.1,'rgba(150,180,90,.38)','rgba(70,70,70,.5)')}
+  vein([[x,256],[x+25,256+s*90],[x+r*.7,256+s*190],[x+r*1.15,256+s*252]],3.4,'rgba(176,198,118,.85)','rgba(40,40,40,.9)');
+}
+vein([[0,256],[1024,256],[2048,256]],13,'#b9c98a','#303030');
+const leafMat=mat('#fff',{map:tex(lc),bumpMap:tex(bc,false),bumpScale:2.2,side:THREE.DoubleSide,roughness:.46,clearcoat:.22,clearcoatRoughness:.45,emissive:'#6c8f22',emissiveIntensity:.09});
+const leafGeo=new THREE.PlaneGeometry(1,1,NU,NV),leaf=mesh(leafGeo,leafMat,scene);leaf.frustumCulled=false;
+function shapeLeaf(geo,e,nu,nv){
+  const P=geo.attributes.position,U=geo.attributes.uv;let k=0;
+  for(let j=0;j<=nv;j++){
+    const v=1-2*j/nv,a=abs(v);
+    const L=min(X1,max(X0,e+.2-.62*v*v+.1*abs(sin(v*7+floor(e*2.5)*1.7))+.05*abs(sin(v*17+floor(e*6)))));
+    for(let i=0;i<=nu;i++,k++){
+      const x=mix(L,X1,i/nu),s=(x-X0)/(X1-X0),w=half(x)*(1+.018*sin(s*43+v*2)+.012*sin(s*97));
+      const curl=.3*sin(PI*.6*a)*min(1,w)+.07*sin(s*15+(v>0?0:2))*a*a*w+.04*sin(s*34-a*5)*a*w;
+      P.setXYZ(k,x,bend(x)+v*w,curl-.05-.25*pow(s,3)*.6);U.setXY(k,s,.5+v*.5);
+    }
+  }
+  P.needsUpdate=U.needsUpdate=true;geo.computeVertexNormals();
+}
+const ribY=x=>bend(x)-(x<-4?(x+4)*(x+4)*.35:0),ribZ=x=>-.15*pow(clamp((x-X0)/8),3);
+const ribPts=[];for(let i=0;i<=40;i++){const x=mix(-6.6,4.02,i/40);ribPts.push(new THREE.Vector3(x,ribY(x),ribZ(x)))}
+const ribGeo=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ribPts),160,.075,14);
+{const P=ribGeo.attributes.position;for(let i=0;i<P.count;i++){const x=P.getX(i),k=mix(1.2,.32,clamp((x+4.7)/8.7))*(1+.12*fbm(x*5,i%15)),y=ribY(x),z=ribZ(x);P.setY(i,y+(P.getY(i)-y)*k);P.setZ(i,z+(P.getZ(i)-z)*k)}ribGeo.computeVertexNormals()}
+const [sc]=paint(1024,64,(u,v)=>{const n=.7+fbm(u*90,v*5)*.6,r=pow(1-u,2);return[(116+r*40)*n,(136-r*42)*n,(66-r*8)*n]});
+mesh(ribGeo,mat('#fff',{map:tex(sc),bumpMap:tex(sc,false),bumpScale:1.5,roughness:.6}),scene);
+const sproutGeo=new THREE.PlaneGeometry(1,1,40,16);shapeLeaf(sproutGeo,X0-3,40,16);sproutGeo.translate(4,-.05,.05);sproutGeo.scale(.115,.17,.2);
+const sproutMat=leafMat.clone();sproutMat.color.set('#dcf59a');
+const sprouts=[-3.2,-2.3,-1.3,-.3,2,2.9].map((x,i)=>{const s=i%2?-1:1,m=mesh(sproutGeo,sproutMat,scene,x,bend(x),.03);m.userData.s=s;return m});
+
+/* ---------- monarch caterpillar: one skinned tube, tail (a=0) to head (a=1) ---------- */
+const SEGS=11,MR=176,RR=30;
+const bands=[[0,.13,0],[.13,.25,1],[.25,.36,0],[.36,.64,2],[.64,.76,0],[.76,.88,1],[.88,1.01,0]];
+const [cc]=paint(2048,256,(u,v)=>{
+  const w=(fbm(sin(v*PI*2)*2+5,cos(v*PI*2)*2+floor(u*SEGS)*3)-.5)*.13,q=((u*SEGS+w)%1+1)%1,g=.86+noise(u*300,v*40)*.16;
+  const C=[[24,20,18],[238,232,206],[236,186,28]];let c=C[0];for(const[a,b,i]of bands)if(q>=a&&q<b){const e=clamp(min(q-a,b-q)*38);c=i?C[0].map((z,k)=>mix(z,C[i][k],e)):C[0]}
+  return c.map(z=>z*g)});
+const [cb]=paint(1024,128,(u,v)=>{const q=110+90*pow(abs(sin(u*SEGS*PI*3)),.6)+noise(u*260,v*60)*40;return[q,q,q]});
+const skinMat=mat('#fff',{map:tex(cc),bumpMap:tex(cb,false),bumpScale:1.6,roughness:.42,clearcoat:.35,clearcoatRoughness:.5,sheen:.3,side:THREE.DoubleSide});
+const catGeo=new THREE.PlaneGeometry(1,1,MR,RR),cat=mesh(catGeo,skinMat,scene);cat.frustumCulled=false;
+{const U=catGeo.attributes.uv;let k=0;for(let j=0;j<=RR;j++)for(let i=0;i<=MR;i++)U.setXY(k++,i/MR,j/RR)}
+const [hc]=paint(512,256,(u,v)=>{const th=v*PI,x=-cos(2*PI*u)*sin(th),z=sin(2*PI*u)*sin(th),y=cos(th),a=Math.acos(max(-1,min(1,x*.94-y*.34)));
+  const st=(m,w)=>clamp((w-abs(a-m))*22),k=max(st(.62,.13),st(1.12,.14),st(1.62,.1)),g=.85+noise(u*90,v*50)*.2;return[mix(22,236,k)*g,mix(18,206,k)*g,mix(16,92,k)*g]});
+const chead=new THREE.Group();scene.add(chead);
+mesh(ball,mat('#fff',{map:tex(hc),roughness:.28,clearcoat:.8,clearcoatRoughness:.2}),chead).scale.set(.84,1,.95);
+for(const z of[-1,1]){mesh(ball,gloss,chead,.42,.1,z*.74).scale.set(.17,.19,.12);
+  mesh(ball,black,chead,.74,-.66,z*.18).scale.set(.16,.24,.14);
+  const an=mesh(new THREE.ConeGeometry(.055,.42,8),black,chead,.8,-.3,z*.5);an.rotation.z=-1.9}
+function horn(len,r,lean){const c=new THREE.QuadraticBezierCurve3(new THREE.Vector3(),new THREE.Vector3(lean*.1,len*.6,0),new THREE.Vector3(lean*.55,len,0)),g=new THREE.TubeGeometry(c,24,r,9),P=g.attributes.position;
+  for(let i=0;i<=24;i++){const q=c.getPoint(i/24),k=1-.82*i/24;for(let j=0;j<=9;j++){const n=i*10+j;P.setXYZ(n,mix(q.x,P.getX(n),k),mix(q.y,P.getY(n),k),P.getZ(n)*k)}}return g}
+const hF=horn(1.7,.095,1),hB=horn(1,.08,-1);
+const limbs=[];
+for(const z of[-1,1]){
+  limbs.push({a:.88,o:mesh(hF,black,scene),z:z*.3,top:1,w:z},{a:.1,o:mesh(hB,black,scene),z:z*.3,top:1,w:z*.5});
+  for(const a of[.93,.87,.81])limbs.push({a,o:mesh(new THREE.ConeGeometry(.12,.52,10),black,scene),z:z*.42});
+  for(const a of[.6,.51,.42,.33,.05]){const o=new THREE.Group();scene.add(o);mesh(new THREE.CapsuleGeometry(.17,.2,6,14),black,o);limbs.push({a,o,z:z*.42,pro:1})}
+}
+const crumbs=[...Array(9)].map((_,i)=>mesh(new THREE.TetrahedronGeometry(1,1),leafMat,scene));
+
+/* ---------- chrysalis ---------- */
+const PX=.9,TOP=bend(PX),pod=new THREE.Group();pod.position.set(PX,TOP-.05,.16);scene.add(pod);
+const prof=[[.035,0],[.04,.13],[.1,.17],[.2,.24],[.33,.36],[.415,.5],[.43,.58],[.405,.66],[.39,.8],[.385,1],[.35,1.22],[.28,1.42],[.17,1.56],[.07,1.62],[0,1.63]];
+const pc=new THREE.CatmullRomCurve3(prof.map(([r,y])=>new THREE.Vector3(r,-y,0))),pp=pc.getPoints(90).map(v=>new THREE.Vector2(max(0,v.x),v.y));
+const podGeo=new THREE.LatheGeometry(pp,56);podGeo.computeVertexNormals();
+const [jc]=paint(512,512,(u,v)=>{const n=.9+fbm(cos(u*2*PI)*3+4,v*9+sin(u*2*PI)*3)*.2,w=pow(abs(sin(u*PI*8+sin(v*7)*.6)),14)*(v<.55?.12:0);return[(118+w*200)*n,(190+w*120)*n,(122+w*160)*n]});
+const jade=mat('#fff',{map:tex(jc),roughness:.2,clearcoat:1,clearcoatRoughness:.08,emissive:'#3f8f4e',emissiveIntensity:.16,side:THREE.DoubleSide,transparent:true});
+const shell=mesh(podGeo,jade,pod);
+mesh(new THREE.CylinderGeometry(.028,.045,.2,10),black,pod,0,-.08,0);
+const silkPad=mesh(ball,mat('#f4efe2',{roughness:.95}),pod,0,.0,0);silkPad.scale.set(.13,.045,.09);
+const gold=new THREE.MeshStandardMaterial({color:'#ffc23d',metalness:1,roughness:.18,emissive:'#7a4a00',emissiveIntensity:.5});
+const beads=new THREE.Group();pod.add(beads);
+for(let i=0;i<34;i++){const a=i/34*PI*2;mesh(ball,gold,beads,cos(a)*.432,-.575,sin(a)*.432).scale.setScalar(.017)}
+{const t=mesh(new THREE.TorusGeometry(.427,.011,8,80),black,beads,0,-.55,0);t.rotation.x=PI/2}
+[[.5,-1.0,.385],[1.35,-1.14,.365],[2.3,-1.02,.385],[1.0,-1.44,.265],[1.95,-1.46,.255],[1.6,-.8,.39]].forEach(([a,y,r])=>mesh(ball,gold,beads,cos(a)*r,y,sin(a)*r).scale.setScalar(.022));
+
+/* ---------- monarch butterfly ---------- */
+const W=1024,S=500; // px per unit
+function wingTex(outline,cell,veins,dotsFrom,dotsTo,base){
+  const [c,g]=canvas(W,W),X=x=>40+x*S,Y=y=>base-y*S;
+  const path=()=>{g.beginPath();g.moveTo(X(outline[0][0]),Y(outline[0][1]));for(const b of outline.slice(1))g.bezierCurveTo(X(b[0]),Y(b[1]),X(b[2]),Y(b[3]),X(b[4]),Y(b[5]));g.closePath()};
+  const edge=[];let q=outline[0];for(const b of outline.slice(1)){for(let i=0;i<60;i++){const t=i/60,m=1-t;edge.push([m*m*m*q[0]+3*m*m*t*b[0]+3*m*t*t*b[2]+t*t*t*b[4],m*m*m*q[1]+3*m*m*t*b[1]+3*m*t*t*b[3]+t*t*t*b[5]])}q=[b[4],b[5]]}
+  g.save();path();g.clip();
+  const f=g.createRadialGradient(X(0),Y(0),20,X(.3),Y(0),W*.85);f.addColorStop(0,'#8f3603');f.addColorStop(.35,'#cf5a06');f.addColorStop(1,'#e87d12');g.fillStyle=f;g.fillRect(0,0,W,W);
+  g.globalAlpha=.1;for(let i=0;i<2600;i++){const a=rnd()*1.9,r=rnd()*W;g.strokeStyle=i%2?'#7a2c00':'#ffd27a';g.lineWidth=1.4;g.beginPath();const x=X(0)+cos(a-.95)*r,y=Y(0)+sin(a-.95)*r;g.moveTo(x,y);g.lineTo(x+cos(a-.95)*26,y+sin(a-.95)*26);g.stroke()}g.globalAlpha=1;
+  g.strokeStyle='#140d09';g.lineCap=g.lineJoin='round';
+  g.lineWidth=19;g.beginPath();g.moveTo(X(0),Y(0));g.bezierCurveTo(...cell.map((v,i)=>i%2?Y(v):X(v)));g.stroke();
+  for(const[a,b,x,y,x2,y2]of veins){g.lineWidth=17;g.beginPath();g.moveTo(X(a),Y(b));g.quadraticCurveTo(X(x),Y(y),X(x2),Y(y2));g.stroke()}
+  path();g.lineWidth=56;g.stroke();
+  const at=k=>edge[floor(k*(edge.length-1))];
+  g.lineWidth=124;g.beginPath();for(let k=dotsFrom;k<=dotsTo;k+=.01){const e=at(k);g.lineTo(X(e[0]),Y(e[1]))}g.stroke();
+  g.fillStyle='#fbf6ea';for(let r=0;r<2;r++)for(let k=dotsFrom+r*.012;k<dotsTo;k+=.026){const e=at(k),d=r?.076:.035,l=Math.hypot(e[0]-.45,e[1]-(base>600?.35:-.35)),x=e[0]-(e[0]-.45)/l*d,y=e[1]-(e[1]-(base>600?.35:-.35))/l*d;g.beginPath();g.ellipse(X(x),Y(y),r?8.5:6,r?7:5,0,0,7);g.fill()}
+  if(base>600){g.lineWidth=120;g.beginPath();g.moveTo(X(1.2),Y(1.16));g.lineTo(X(1.8),Y(.95));g.stroke();for(const[x,y,a]of[[1.24,1.1,24],[1.4,1.1,20],[1.38,.93,22],[1.52,.97,15],[1.5,.82,14]]){g.fillStyle=y>1.05?'#fbf6ea':'#f5a748';g.beginPath();g.ellipse(X(x),Y(y),a,a*.55,-.4,0,7);g.fill()}}
+  g.restore();return tex(c)}
+const fore=wingTex([[0,.0],[.3,.55,.95,1.25,1.5,1.24],[1.78,1.24,1.82,1.0,1.7,.8],[1.52,.5,1.52,.25,1.42,.02],[1.0,-.12,.4,-.1,0,0]],[.35,.5,.75,.85,.95,.72,.95,.72],
+  [[.95,.72,1.2,.95,1.6,1.1],[.95,.72,1.25,.78,1.72,.8],[.93,.7,1.2,.58,1.58,.5],[.8,.5,1.1,.38,1.52,.26],[.62,.32,1.0,.16,1.44,.06],[.0,.0,.5,.32,.95,.72],[.1,.02,.6,.06,1.1,-.04]],.27,.74,820);
+const hind=wingTex([[0,.05],[.4,.22,1.0,.25,1.22,.0],[1.42,-.3,1.25,-.8,.95,-1.05],[.7,-1.25,.3,-1.2,.2,-.95],[.12,-.6,.03,-.3,0,.05]],[.3,-.02,.6,-.1,.7,-.32,.5,-.5],
+  [[.68,-.2,.95,-.1,1.28,-.08],[.7,-.32,1.0,-.32,1.32,-.4],[.66,-.42,.95,-.55,1.2,-.75],[.58,-.48,.75,-.75,.95,-1.03],[.5,-.5,.55,-.8,.66,-1.15],[.0,.0,.22,-.3,.5,-.5],[.1,-.2,.28,-.7,.38,-1.12]],.27,.78,160);
+function wingGeo(base,camber){const g=new THREE.PlaneGeometry(W/S,W/S,28,28);g.translate(W/S/2-40/S,base/S-W/S/2,0);const P=g.attributes.position;for(let i=0;i<P.count;i++){const x=P.getX(i),y=P.getY(i);P.setZ(i,camber*sin(clamp(x/1.8)*PI)+.018*sin(Math.atan2(y,x+.01)*17)*clamp(x))}g.computeVertexNormals();return g}
+const wm=t=>mat('#fff',{map:t,alphaTest:.5,side:THREE.DoubleSide,roughness:.95,specularIntensity:.12,emissive:'#ff8a2a',emissiveMap:t,emissiveIntensity:.03});
+const fG=wingGeo(820,.13),hG=wingGeo(160,.09),fM=wm(fore),hM=wm(hind);
+const fly=new THREE.Group();scene.add(fly);
+const wings=[-1,1].map(s=>{const w=new THREE.Group();w.position.set(s*.07,.1,.02);fly.add(w);const n=new THREE.Group();n.scale.x=s;w.add(n);w.s=s;w.h=mesh(hG,hM,n,0,-.08,-.03);w.f=mesh(fG,fM,n,0,.02,.02);return w});
+const velvet=mat('#17120f',{roughness:.85,sheen:1,sheenColor:new THREE.Color('#6b5038')});
+mesh(ball,velvet,fly,0,.06,.05).scale.set(.135,.25,.14);
+const abd=new THREE.LatheGeometry([...Array(41)].map((_,i)=>{const t=i/40;return new THREE.Vector2(.1*pow(sin(PI*mix(.12,1,t)),.55)*(1-.09*pow(abs(cos(t*PI*7)),8)),-t*.78)}),24);
+mesh(abd,velvet,fly,0,-.12,.03).rotation.x=.08;
+mesh(ball,velvet,fly,0,.37,.06).scale.set(.095,.09,.095);
+const dotM=mat('#f6f0e2',{roughness:.8});
+for(const s of[-1,1]){mesh(ball,gloss,fly,s*.075,.385,.08).scale.set(.05,.06,.055);
+  const c=new THREE.QuadraticBezierCurve3(new THREE.Vector3(s*.035,.43,.08),new THREE.Vector3(s*.12,.8,.14),new THREE.Vector3(s*.36,1.06,.16));
+  mesh(new THREE.TubeGeometry(c,24,.0095,6),black,fly);const k=mesh(ball,black,fly,s*.375,1.075,.16);k.scale.set(.022,.05,.022);k.rotation.z=-s*.85;
+  for(const[x,y,z]of[[.05,.24,.17],[.085,.12,.155],[.03,.42,.145],[.07,-.02,.15]])mesh(ball,dotM,fly,s*x,y,z).scale.setScalar(.014)}
+{const H=new THREE.InstancedMesh(new THREE.ConeGeometry(.0045,.1,3).translate(0,.05,0),mat('#fff',{roughness:.9}),900),o=new THREE.Object3D(),v=new THREE.Vector3(),U=new THREE.Vector3(0,1,0);
+ for(let i=0;i<900;i++){v.set(rnd()-.5,rnd()-.5,rnd()*.7-.1).normalize();o.position.set(v.x*.13,.06+v.y*.24,.05+v.z*.135);v.y-=.7;o.quaternion.setFromUnitVectors(U,v.normalize());o.scale.setScalar(.6+rnd()*.7);o.updateMatrix();H.setMatrixAt(i,o.matrix);H.setColorAt(i,new THREE.Color(rnd()<.25?'#6d5238':'#1d1613'))}H.receiveShadow=true;fly.add(H)}
+
+/* ---------- body solver ---------- */
+const sx=new Float32Array(MR+1),sy=new Float32Array(MR+1),st=new Float32Array(MR+1),sr=new Float32Array(MR+1);
+function solve(tx,ty,L,R,theta,open,z){
+  let x=tx,y=ty;const P=catGeo.attributes.position;
+  for(let i=0;i<=MR;i++){const a=i/MR,t=theta(a);st[i]=t;sx[i]=x;sy[i]=y;x+=cos(t)*L/MR;y+=sin(t)*L/MR;
+    const tail=pow(clamp(a/.13),.5),front=mix(mix(.68,1,pow(clamp((1-a)/.2),.7)),1,open);
+    sr[i]=R*tail*front*(1-.1*pow(abs(cos(a*SEGS*PI)),7))}
+  let k=0;for(let j=0;j<=RR;j++){const f=-PI/2-j/RR*PI*2,c=cos(f),s=sin(f);for(let i=0;i<=MR;i++){const r=sr[i];P.setXYZ(k++,sx[i]-sin(st[i])*r*c,sy[i]+cos(st[i])*r*c,z+r*s*.95)}}
+  P.needsUpdate=true;catGeo.computeVertexNormals();
+}
+function draw(p,ms){
+  const s=still?0:ms/1000;
+  const eat=clamp(p/52),busy=p>0&&p<52?1:0,hx=mix(-3.35,3.45,eat);
+  leaf.visible=eat<.985;if(leaf.visible)shapeLeaf(leafGeo,p<=0?X0-2:hx+.12,NU,NV);
+  /* caterpillar */
+  const alive=p<72;cat.visible=chead.visible=alive;
+  if(alive){
+    const drop=span(p,52,60),str=span(p,59.5,64),shed=span(p,64,71.5),L0=mix(1.0,3.35,eat);
+    const L=mix(mix(mix(L0,2.35,drop),1.72,str),.1,shed),R=mix(mix(.15,.345,pow(eat,.8)),.37,str)*(1-.45*span(p,69,72));
+    const tx=mix(hx-L0,PX,drop),ty=mix(bend(hx-L0)+R*.96,TOP-.1,drop),wave=s*5;
+    solve(tx,ty,L,R,a=>{
+      const crawl=.055*cos(tx+a*L)+(busy*.13)*sin(a*9+wave)*sin(a*PI)+(a>.86?(a-.86)*2.2*busy*sin(s*7):0);
+      const J=-PI/2+2.75*pow(clamp((a-.5)/.5),1.5)+.05*sin(s*1.5),k=clamp(drop*1.5-a*.0-(1-a)*.5+0);
+      return mix(mix(crawl,J,k),-PI/2+.02*sin(s*9+a*6)*shed,str)},shed>0?1:0,mix(.3,.16,str));
+    const i=MR,hr=R*.76*(1-span(p,63,66));
+    chead.visible=hr>.01;chead.position.set(sx[i]+cos(st[i])*hr*.45,sy[i]+sin(st[i])*hr*.45,mix(.3,.16,str));chead.rotation.z=st[i]-.12;chead.scale.setScalar(max(.001,hr));
+    for(const l of limbs){const n=Math.round(l.a*MR),t=st[n],r=sr[n],q=l.top?1:-1,fade=1-shed;
+      l.o.visible=fade>.02;const step=l.top?0:sin(s*10+l.a*22)*.16*busy,off=l.top?.8:.93;
+      l.o.position.set(sx[n]-sin(t)*r*off*q,sy[n]+cos(t)*r*off*q,cat.position.z+mix(.3,.16,str)+l.z*r);
+      l.o.rotation.z=t+(l.top?l.w*.12+sin(s*3+l.a*8+l.w)*.13:(l.pro?0:PI)+step);
+      l.o.scale.setScalar(max(.001,R*fade*(l.top?1:.95)))}
+  }else limbs.forEach(l=>l.o.visible=false);
+  crumbs.forEach((c,i)=>{const t=(s*.9+i/9+i*.13)%1;c.visible=busy>0&&p>2&&p<49&&!still;c.position.set(hx+.35+sin(i*9)*.25*t,bend(hx)-.15-2*t*t,.5);c.rotation.set(s*3+i,s*2,i);c.scale.set(.045*(1-t*.6),.03,.012)});
+  /* chrysalis: slim and pale when fresh, then swells, then goes clear */
+  const swell=span(p,69,76),clear=span(p,79,86),hatch=span(p,86,91),gone=span(p,97,100);
+  pod.visible=p>=62&&gone<1;silkPad.visible=p>=62;shell.visible=beads.visible=p>=64.5;
+  const w=mix(.74,1,swell)*(1+.012*sin(s*20)*span(p,80,86)*(1-hatch));
+  shell.scale.set(w*(1-hatch*.12),mix(.96,1,swell),w*(1-hatch*.12));beads.scale.copy(shell.scale);
+  jade.color.setRGB(mix(mix(1.35,1,swell),.9,clear),mix(mix(1.12,1,swell),.75,clear),mix(mix(.75,1,swell),.62,clear));
+  jade.opacity=mix(mix(1,.42,clear),.24,hatch)*(1-gone);jade.emissiveIntensity=.16*(1-clear);jade.depthWrite=clear<.05;shell.castShadow=hatch<.6;beads.visible=beads.visible&&gone<.5;
+  pod.rotation.z=.03*sin(s*1.6)+.05*sin(s*17)*span(p,80,86)*(1-hatch);
+  /* butterfly */
+  const grow=span(p,88,94.5),rise=span(p,94,100),out=span(p,86,91);fly.visible=p>=78;
+  fly.position.set(mix(PX,-.1,rise)+sin(s*1.1)*.16*rise+sin(rise*PI)*.7,mix(mix(TOP-1.02,TOP-1.5,out),1.12,rise)+sin(s*2.1)*.09*rise,mix(mix(.16,.42,out),1.15,rise));
+  fly.scale.setScalar(mix(mix(.62,.8,out),1.12,rise));
+  fly.rotation.set(-.32*rise,.22*rise*sin(s*.7),sin(rise*PI)*-.35+.1*rise*sin(s*1.1)+pod.rotation.z*(1-rise));
+  const flap=pow(.5-.5*cos(s*8.5),1.3);
+  for(const o of wings){const fold=mix(mix(1.42,.75+.1*sin(s*2),grow),.02+flap*1.05,rise);o.rotation.y=-o.s*fold;
+    const g=mix(.24,1,grow);o.scale.set(g,mix(.42,1,grow),g);o.rotation.z=-o.s*.75*(1-grow);
+    o.f.rotation.z=mix(-.45,.06-flap*.05,rise)*mix(.5,1,grow);o.h.rotation.z=.05*flap*rise}
+  sprouts.forEach((m,i)=>{const g=span(p,89+i*1.2,95+i),q=m.userData.s;m.visible=g>0;m.scale.setScalar(max(.01,g));m.rotation.set(.25*q,-.3,q*(.8+sin(s*1.4+i)*.04))});
+  $('pct').textContent=Math.round(p)+'%';$('label').textContent=p>=100?'Ready':'Loading';
+  if(document.activeElement!==$('range')||auto)$('range').value=p;
+  renderer.render(scene,cam);
+}
+function fit(){
+  const w=innerWidth,h=innerHeight;renderer.setSize(w,h);cam.aspect=w/h;
+  const t=Math.tan(13*Math.PI/180);cam.position.set(0,-.1,Math.max(5.4/t/cam.aspect,3.75/t));cam.lookAt(0,-.1,0);cam.updateProjectionMatrix();cam.updateMatrixWorld();
+  const put=(id,x)=>{const v=new THREE.Vector3(x,-2.72,0).project(cam);$(id).style.left=(v.x+1)/2*w+'px';$(id).style.top=(1-v.y)/2*h+'px'};
+  put('label',-4);put('pct',4);
+}
+addEventListener('resize',fit);fit();
+let auto=true,start=null,target=0,p=0;
+// Real loading: setProgress(0-100). It eases to the value you pass.
+window.setProgress=(v,jump)=>{auto=false;target=max(0,min(100,v));if(jump)p=target};
+$('range').oninput=e=>setProgress(+e.target.value);
+$('play').onclick=()=>{auto=true;start=null};
+renderer.setAnimationLoop(t=>{
+  if(auto){start??=t;p=target=clamp((t-start-500)/15500)*100;if(t-start>20500)start=t}
+  else{p+=(target-p)*.14;if(Math.abs(target-p)<.05)p=target}
+  draw(p,t);
+});
+</script>
+</body>
+</html>
