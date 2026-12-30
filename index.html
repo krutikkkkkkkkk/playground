@@ -5,75 +5,27 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Playground · Krutik Raut</title>
 <meta name="description" content="Interface ideas, animations and 3D experiments by Krutik Raut.">
-<meta property="og:title" content="Playground · Krutik Raut">
-<meta property="og:description" content="Interface ideas, animations and 3D experiments.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@450;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@450;650&display=swap">
 <style>
-:root{--bg:#fff;--ink:#17181c;--mut:#62656f;--hit:#ff5a1f}
-@media (prefers-color-scheme:dark){:root{--bg:#131417;--ink:#f3f3f1;--mut:#a0a3ad}}
-*{box-sizing:border-box}
+:root{--bg:#fff;--ink:#17181c;--mut:#62656f;--line:#e4e5e8}
+@media (prefers-color-scheme:dark){:root{--bg:#131417;--ink:#f3f3f1;--mut:#a0a3ad;--line:#2b2d33}}
 body{margin:0;background:var(--bg);color:var(--ink);font:450 17px/1.5 Onest,system-ui,sans-serif}
-.wrap{max-width:1180px;margin:0 auto;padding:clamp(40px,8vh,88px) clamp(18px,4vw,40px) 56px}
-h1{font-weight:800;font-size:clamp(50px,13.4vw,176px);line-height:1;letter-spacing:-.06em;margin:0 0 0 -.04em;cursor:default;white-space:nowrap}
-h1 span{display:inline-block;transition:transform .7s cubic-bezier(.2,2.4,.4,1),color .7s}
-h1 span:hover{transform:translateY(-.14em) rotate(-7deg);color:var(--hit);transition-duration:.12s}
-h1 span:nth-child(even):hover{transform:translateY(-.14em) rotate(7deg)}
-.intro{max-width:34em;margin:20px 0 clamp(36px,6vh,64px);color:var(--mut);font-size:19px;text-wrap:pretty}
-ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:44px 28px}
-li:first-child{grid-column:1/-1}
-.card{display:block;color:inherit;text-decoration:none}
-.shot{position:relative;aspect-ratio:16/10;border-radius:20px;overflow:hidden;background:color-mix(in srgb,var(--ink) 7%,transparent)}
-.shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;visibility:hidden}
-.shot img.on{visibility:visible}
-.meta{display:flex;justify-content:space-between;gap:24px;margin-top:16px}
-h2{font-size:24px;line-height:1.2;letter-spacing:-.025em;margin:0 0 4px}
-.meta p{margin:0;color:var(--mut);max-width:38em;text-wrap:pretty}
-.side{text-align:right;color:var(--mut);white-space:nowrap;flex:none}
-.card:hover h2{color:var(--hit)}
-a:focus-visible{outline:3px solid var(--hit);outline-offset:6px;border-radius:20px}
-footer{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:88px}
-footer a{color:inherit;text-underline-offset:4px;padding:8px 0}
-footer a:hover{color:var(--hit)}
-@media (max-width:680px){ul{grid-template-columns:minmax(0,1fr)}.shot{border-radius:14px}.meta{flex-direction:column;gap:6px}.side{text-align:left}}
-@media (prefers-reduced-motion:reduce){h1 span{transition:none}h1 span:hover{transform:none!important}}
+main{max-width:600px;margin:0 auto;padding:clamp(56px,14vh,140px) 22px 64px}
+h1{font-size:17px;font-weight:650;margin:0 0 28px}
+ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+li a{display:flex;justify-content:space-between;gap:24px;padding:15px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
+li a:hover span{text-decoration:underline;text-underline-offset:4px}
+time{color:var(--mut);white-space:nowrap}
+a:focus-visible{outline:2px solid currentColor;outline-offset:4px}
 </style>
 </head>
 <body>
-<div class="wrap">
-<header>
-<h1 aria-label="Playground"></h1>
-<p class="intro">Interface ideas, animations and 3D things I made to see if they would work.</p>
-</header>
-<main><ul id="list"></ul><noscript><a href="/butterfly-loading">Butterfly loading</a></noscript></main>
-<footer><a href="https://krutikraut.com">krutikraut.com</a><a href="https://x.com/krutikkkkkkkkk">X</a><a href="https://github.com/krutikkkkkkkkk/playground">GitHub</a></footer>
-</div>
-<script src="/experiments.js"></script>
-<script>
-const h1=document.querySelector('h1');
-for(const c of 'Playground'){const s=document.createElement('span');s.textContent=c;s.ariaHidden='true';h1.append(s)}
-const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};
-const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,touch=matchMedia('(hover:none)').matches;
-for(const x of window.EXPERIMENTS){
-  const li=el('li'),a=el('a','card'),shot=el('div','shot'),meta=el('div','meta'),text=el('div');
-  a.href='/'+x.slug;
-  text.append(el('h2','',x.title),el('p','',x.about));
-  meta.append(text,el('div','side',[x.made,x.date].filter(Boolean).join(', ')));
-  a.append(shot,meta);li.append(a);document.getElementById('list').append(li);
-  const n=x.preview||0,frames=[];
-  if(!n)continue;
-  const rest=n-1; // the last frame is the cover
-  const load=i=>{if(!frames[i]){const m=el('img');m.alt='';m.decoding='async';m.src=`/${x.slug}/preview/${i+1}.webp`;frames[i]=m;shot.append(m)}return frames[i]};
-  const show=i=>{const m=load(i);if(!m.complete||!m.naturalWidth)return;frames.forEach(f=>f.classList.toggle('on',f===m))};
-  load(rest).classList.add('on');
-  const all=()=>{for(let i=0;i<n;i++)load(i)};
-  if(n<2)continue;
-  // Mouse: move across the picture to play through it
-  shot.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')all()});
-  shot.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;const r=shot.getBoundingClientRect();show(Math.max(0,Math.min(n-1,Math.floor((e.clientX-r.left)/r.width*n))))});
-  shot.addEventListener('pointerleave',()=>show(rest));
-  // Touch: play slowly while on screen
-  if(touch&&!calm){let t,i=rest;new IntersectionObserver(([e])=>{clearInterval(t);if(e.isIntersecting){all();t=setInterval(()=>show(i=(i+1)%n),650)}},{threshold:.6}).observe(shot)}
-}
-</script>
+<main>
+<h1>Playground</h1>
+<ul>
+<!-- Newest first -->
+<li><a href="/butterfly-loading"><span>Butterfly loading</span><time datetime="2026-12">Dec 2026</time></a></li>
+</ul>
+</main>
 </body>
 </html>
